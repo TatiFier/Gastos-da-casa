@@ -187,6 +187,66 @@ $("chaveSalvar").addEventListener("click",async()=>{if(!need())return;
 $("chaveApagar").addEventListener("click",async()=>{if(!need())return;
   try{await db.doc("privado/ia").delete();st("Chave removida.")}catch(x){err(x)}});
 
+/* ---------- Print de notificação ou de fatura ---------- */
+const ESQ_LISTA={type:"object",additionalProperties:false,required:["itens"],properties:{itens:{type:"array",items:{type:"object",additionalProperties:false,
+  required:["desc","valor","tipo","meio","data","cat","parcela_atual","parcelas_total"],properties:{
+  desc:{type:"string"},valor:{type:"number"},tipo:{type:"string",enum:["saida","entrada"]},
+  meio:{type:"string",enum:["Cartão de crédito","Pix","Débito","Boleto","Dinheiro"]},data:{type:"string"},
+  cat:{type:"string",enum:[...new Set([...CATS,...FONTES])]},parcela_atual:{type:"integer"},parcelas_total:{type:"integer"}}}}}};
+function reduzImagem(f){return new Promise((ok,erro)=>{const img=new Image(),u=URL.createObjectURL(f);
+  img.onload=()=>{const M=1600,k=Math.min(1,M/Math.max(img.width,img.height)),c=document.createElement("canvas");c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);
+    c.getContext("2d").drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL("image/jpeg",.85).split(",")[1])};
+  img.onerror=()=>{URL.revokeObjectURL(u);erro(new Error("imagem inválida"))};img.src=u})}
+async function lerPrints(fotos){
+  sdk=sdk||(await import("./vendor/anthropic-sdk.js")).default;
+  const client=new sdk({apiKey:chaveIA,dangerouslyAllowBrowser:true});
+  const content=[...fotos.map(b=>({type:"image",source:{type:"base64",media_type:"image/jpeg",data:b}})),{type:"text",text:"Extraia todas as transações destas imagens."}];
+  const msg=await client.messages.create({model:MODELO,max_tokens:16000,output_config:{effort:"medium",format:{type:"json_schema",schema:ESQ_LISTA}},
+    system:`Você lê prints de notificações, extratos e faturas de bancos e cartões brasileiros e extrai TODAS as transações visíveis, uma por item, sem repetir.
+Hoje é ${today()}. desc: nome curto do estabelecimento ou pessoa. valor: número positivo em reais. tipo: "saida" para compra, pagamento ou Pix/transferência enviada; "entrada" para dinheiro recebido ou estorno.
+data: AAAA-MM-DD; se a imagem não mostrar o ano, use a data mais recente que não seja no futuro. meio: o meio de pagamento (fatura de cartão = "Cartão de crédito").
+Compra parcelada (ex.: "03/10", "parc 3 de 10"): valor = valor de UMA parcela, parcela_atual = 3, parcelas_total = 10. Sem parcelas: parcela_atual = 0 e parcelas_total = 0.
+cat: para saída uma de ${JSON.stringify(CATS)}; para entrada uma de ${JSON.stringify(FONTES)}.
+Regras fixas: "IFD*" ou iFood é "iFood"; Savegnago, Examine, Enxuto, Covabra, Açougue da Família e Mercadão Horticenter são "Mercado". Comissões de agência de turismo são "Comissão agência".
+Ignore totais, limites, saldos, pagamentos da própria fatura e anúncios. Se não houver transações, devolva itens vazio.`,
+    messages:[{role:"user",content}]});
+  if(msg.stop_reason==="refusal")return [];
+  const t=msg.content.find(b=>b.type==="text");return t?(JSON.parse(t.text).itens||[]):[];
+}
+let revItens=[];
+function mostraRevisao(itens){
+  revItens=itens.map(r=>{const cat=(r.tipo==="entrada"?FONTES:CATS).includes(r.cat)?r.cat:"Outros",data=/^\d{4}-\d\d-\d\d$/.test(r.data)?r.data:today();
+    const parc=r.parcelas_total>1&&r.parcela_atual>=1&&r.parcela_atual<=r.parcelas_total;
+    const ini=parc?addM(ym(data),-(r.parcela_atual-1)):null;
+    const existe=parc&&parcs.some(p=>Math.abs(p.valor-r.valor)<.01&&+p.qtd===r.parcelas_total);
+    const dup=!parc&&lancs.some(l=>l.data===data&&Math.abs(l.valor-r.valor)<.01);
+    return {...r,cat,data,parc,ini,valor:Math.round(+r.valor*100)/100,marcado:!existe&&!dup,aviso:existe?"já cadastrado em Parcelados":dup?"parece já lançado":""}}).filter(r=>r.valor>0);
+  $("revList").innerHTML=revItens.length?revItens.map((r,i)=>`<li><input type="checkbox" class="chk" data-rev="${i}" ${r.marcado?"checked":""} aria-label="Lançar"><div class="t">${esc(r.desc)}<small>${r.parc?`parcela ${r.parcela_atual}/${r.parcelas_total} · `:""}${esc(r.data.split("-").reverse().join("/"))} · ${esc(r.cat)}${r.aviso?" · "+esc(r.aviso):""}</small></div><span class="v">${r.tipo==="entrada"?"+":"−"} ${brl(r.valor)}</span></li>`).join(""):`<li class="empty">Não encontrei compras nesse print.</li>`;
+  $("revOk").hidden=!revItens.length;$("revisao").hidden=false;$("revisao").scrollIntoView({behavior:"smooth",block:"start"});
+}
+$("revList").addEventListener("change",e=>{const i=e.target.dataset.rev;if(i!=null)revItens[i].marcado=e.target.checked});
+$("revCancel").addEventListener("click",()=>{$("revisao").hidden=true;revItens=[];$("lerMsg").textContent=""});
+$("revOk").addEventListener("click",async()=>{if(!need())return;const sel=revItens.filter(r=>r.marcado);if(!sel.length)return $("lerMsg").textContent="Nenhum item marcado.";
+  $("revOk").disabled=true;
+  try{
+    const b=db.batch();let nL=0,nP=0;
+    for(const r of sel){
+      if(r.parc){b.set(db.collection("parcelados").doc(),{nome:String(r.desc).slice(0,80),valor:r.valor,qtd:r.parcelas_total,inicio:r.ini,cat:regra(r.desc)||r.cat});nP++}
+      else{b.set(db.collection("lanc").doc(),montaLanc({desc:String(r.desc).slice(0,80),valor:r.valor,tipo:r.tipo==="entrada"?"entrada":"saida",data:r.data,meio:r.meio,cat:r.cat,origem:"print"}));nL++}
+    }
+    await b.commit();
+    $("revisao").hidden=true;revItens=[];
+    $("lerMsg").textContent=`Pronto: ${nL} lançamento(s)${nP?` e ${nP} parcelado(s)`:""} adicionados.`;
+  }catch(x){err(x)}finally{$("revOk").disabled=false}
+});
+$("foto").addEventListener("change",async e=>{const fs=[...e.target.files].slice(0,6);e.target.value="";if(!fs.length||!need())return;
+  if(!chaveIA){$("lerMsg").textContent="Ler prints precisa da chave da Anthropic (em Ajustes).";return}
+  $("lerBtn").disabled=true;$("fotoLbl").style.opacity=.5;$("lerMsg").textContent=fs.length>1?`Lendo ${fs.length} prints… pode levar até um minuto.`:"Lendo o print…";
+  try{const imgs=await Promise.all(fs.map(reduzImagem));const itens=await lerPrints(imgs);$("lerMsg").textContent=itens.length?`Encontrei ${itens.length} item(ns).`:"";mostraRevisao(itens)}
+  catch(x){console.error(x);const s=x?.status;$("lerMsg").textContent=s===401?"A chave da Anthropic não foi aceita. Confira em Ajustes.":s===429||s===529?"O serviço está ocupado. Tente de novo em instantes.":"Não consegui ler o print agora. Tente de novo."}
+  finally{$("lerBtn").disabled=false;$("fotoLbl").style.opacity=""}
+});
+
 /* ---------- Compras que chegam pelo Atalhos do iPhone (Apple Pay) ---------- */
 // O atalho grava {texto, quem, token} na coleção "fila". Quem abrir o app primeiro transforma em lançamento.
 let iaPronto=false,filaDocs=[],filaOcupada=false;

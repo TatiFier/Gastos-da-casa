@@ -1,5 +1,5 @@
 // Guarda os arquivos do app para abrir rápido e sem internet. Os dados vêm do Firebase.
-const CACHE = "gastos-v1";
+const CACHE = "gastos-v2";
 const ARQS = ["./", "index.html", "style.css", "app.js", "firebase-config.js", "manifest.webmanifest",
   "vendor/firebase-app-compat.js", "vendor/firebase-auth-compat.js", "vendor/firebase-firestore-compat.js",
   "icons/icon-192.png", "icons/apple-touch-icon.png"];

@@ -68,3 +68,6 @@ header{padding-top:calc(18px + env(safe-area-inset-top))}
 .cfgbox{background:var(--card);border-radius:12px;padding:12px;margin-bottom:16px;display:grid;gap:8px}
 .cfgbox h3{margin:0;font-size:17px}
 .cfgbox ol{margin:0;padding-left:20px}
+.fotoBtn{display:inline-grid;place-items:center;min-height:44px;padding:0 16px;border-radius:10px;cursor:pointer;font-weight:600;background:var(--card);color:var(--ink);border:1px solid var(--line)}
+#revList li{padding:8px 0}
+#revList .t small{color:var(--pkink);opacity:.8}

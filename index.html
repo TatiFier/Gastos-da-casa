@@ -51,7 +51,13 @@
 <div class="colar">
   <h2>Colar notificação do banco</h2>
   <textarea id="notif" placeholder="Ex.: Compra aprovada no cartão final 1234: R$ 89,90 em PADARIA CENTRAL"></textarea>
-  <div class="row"><button class="p" id="lerBtn">Lançar com o Claude</button><span id="lerMsg" class="note" role="status"></span></div>
+  <div class="row"><button class="p" id="lerBtn">Lançar com o Claude</button><label class="s fotoBtn" id="fotoLbl">📷 Enviar print<input type="file" id="foto" accept="image/*" multiple hidden></label><span id="lerMsg" class="note" role="status"></span></div>
+  <div id="revisao" hidden>
+    <h2 style="margin-top:14px">Confira antes de lançar</h2>
+    <p class="note">Desmarque o que não quiser lançar. Compras parceladas viram "Parcelados".</p>
+    <ul class="list" id="revList"></ul>
+    <div class="row"><button class="p" id="revOk">Lançar marcados</button><button class="s" id="revCancel">Cancelar</button></div>
+  </div>
 </div>
 
 <nav role="tablist">
