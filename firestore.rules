@@ -1,0 +1,13 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Só os e-mails abaixo podem ler e gravar os dados do app.
+    function doCasal() {
+      return request.auth != null
+        && request.auth.token.email.lower() in ['EMAIL_TATIANE', 'EMAIL_GUSTAVO'];
+    }
+    match /{document=**} {
+      allow read, write: if doCasal();
+    }
+  }
+}

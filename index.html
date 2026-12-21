@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Gastos da casa</title>
+<meta name="description" content="Controle de gastos mensais do casal: fixos, parcelas, compras, Pix e entradas.">
+<meta name="theme-color" content="#00a86b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Gastos">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div id="login" hidden>
+  <form class="box" id="fLogin">
+    <h1>Gastos da casa</h1>
+    <p class="note" id="loginTxt">Entre com seu e-mail e senha.</p>
+    <label>E-mail<input id="lgEmail" type="email" autocomplete="username" required></label>
+    <label>Senha<input id="lgSenha" type="password" autocomplete="current-password" minlength="6" required></label>
+    <button class="p" id="lgBtn">Entrar</button>
+    <p class="note" id="lgMsg" role="status"></p>
+    <button type="button" class="link" id="lgModo">Primeiro acesso? Criar minha senha</button>
+    <button type="button" class="link" id="lgEsqueci">Esqueci a senha</button>
+  </form>
+</div>
+
+<div id="app" hidden>
+<header><div class="wrap">
+  <div class="sub">Gastos da casa</div>
+  <div class="mes"><button id="prev" aria-label="Mês anterior">‹</button><b id="mesNome"></b><button id="next" aria-label="Próximo mês">›</button></div>
+  <div class="big" id="saldo">R$ 0,00</div>
+  <div class="sub" id="saldoTxt">saldo do mês (entradas menos saídas)</div>
+</div></header>
+<div class="wrap">
+<div class="kpis">
+  <div><small>Fixos</small><strong id="kFix">–</strong></div>
+  <div><small>Parcelas</small><strong id="kPar">–</strong></div>
+  <div><small>Compras e envios</small><strong id="kSai">–</strong></div>
+  <div><small>Entradas</small><strong id="kEnt" class="in">–</strong></div>
+</div>
+<div id="status" role="status">Conectando…</div>
+
+<div class="colar">
+  <h2>Colar notificação do banco</h2>
+  <textarea id="notif" placeholder="Ex.: Compra aprovada no cartão final 1234: R$ 89,90 em PADARIA CENTRAL"></textarea>
+  <div class="row"><button class="p" id="lerBtn">Lançar com o Claude</button><span id="lerMsg" class="note" role="status"></span></div>
+</div>
+
+<nav role="tablist">
+  <button role="tab" data-tab="lanc" aria-selected="true">Lançamentos</button>
+  <button role="tab" data-tab="ent">Entradas</button>
+  <button role="tab" data-tab="fixos">Fixos</button>
+  <button role="tab" data-tab="parc">Parcelados</button>
+  <button role="tab" data-tab="cat">Por categoria</button>
+  <button role="tab" data-tab="cfg">Ajustes</button>
+</nav>
+
+<section id="t-lanc">
+  <form id="fLanc">
+    <label class="full">Descrição<input id="lDesc" required></label>
+    <label>Valor (R$)<input id="lVal" inputmode="decimal" required></label>
+    <label>Tipo<select id="lTipo"><option value="saida">Compra / envio</option><option value="entrada">Dinheiro recebido</option></select></label>
+    <label>Data<input id="lData" type="date" required></label>
+    <label>Meio<select id="lMeio"><option>Cartão de crédito</option><option>Pix</option><option>Débito</option><option>Dinheiro</option><option>Boleto</option></select></label>
+    <label class="full">Categoria<select id="lCat"></select></label>
+    <div class="full row"><button class="p">Adicionar</button></div>
+  </form>
+  <ul class="list" id="lancList"></ul>
+</section>
+
+<section id="t-ent" hidden>
+  <h2 id="cmpTit">Entradas x gastos</h2>
+  <div class="cmp">
+    <div class="lab"><span>Entrou</span><b id="cEnt" class="in"></b></div><div class="bar big2"><i id="cEntB"></i></div>
+    <div class="lab"><span>Saiu (fixos + parcelas + compras)</span><b id="cSai"></b></div><div class="bar big2"><i id="cSaiB" class="out"></i></div>
+    <p class="note" id="cMsg"></p>
+  </div>
+  <div id="pendBox"><h2>A receber</h2><ul class="list" id="pendList"></ul></div>
+  <h2>Entrou este mês</h2>
+  <ul class="list" id="entList"></ul>
+  <h2 style="margin-top:20px">Entradas fixas</h2>
+  <p class="note">Salários e outros valores que entram todo mês. Contam automaticamente em todos os meses.</p>
+  <form id="fEf">
+    <label class="full">Nome (ex.: salário)<input id="eNome" required></label>
+    <label>Valor (R$)<input id="eVal" inputmode="decimal" required></label>
+    <label>Cai dia<input id="eDia" type="number" min="1" max="31" required></label>
+    <label class="full">Fonte<select id="eFonte"></select></label>
+    <div class="full row"><button class="p">Adicionar entrada fixa</button></div>
+  </form>
+  <ul class="list" id="efList"></ul>
+</section>
+
+<section id="t-fixos" hidden>
+  <form id="fFix">
+    <label class="full">Nome (aluguel, escola, carro…)<input id="fNome" required></label>
+    <label>Valor (R$)<input id="fVal" inputmode="decimal" required></label>
+    <label>Vence dia<input id="fDia" type="number" min="1" max="31" required></label>
+    <label class="full">Categoria<select id="fCat"></select></label>
+    <div class="full row"><button class="p">Adicionar gasto fixo</button></div>
+  </form>
+  <p class="note">Marque como pago quando quitar no mês. A marcação vale só para o mês mostrado no topo.</p>
+  <ul class="list" id="fixList"></ul>
+</section>
+
+<section id="t-parc" hidden>
+  <form id="fPar">
+    <label class="full">Descrição<input id="pNome" required></label>
+    <label>Valor da parcela (R$)<input id="pVal" inputmode="decimal" required></label>
+    <label>Nº de parcelas<input id="pQtd" type="number" min="1" max="120" required></label>
+    <label>1ª parcela em<input id="pIni" type="month" required></label>
+    <label>Categoria<select id="pCat"></select></label>
+    <div class="full row"><button class="p">Adicionar parcelado</button></div>
+  </form>
+  <ul class="list" id="parList"></ul>
+</section>
+
+<section id="t-cat" hidden>
+  <h2>Para onde foi o dinheiro</h2>
+  <p class="note">Toque numa categoria para ver as compras dela. Mostra o mês escolhido no topo.</p>
+  <div class="cats" id="catBox"></div>
+  <h2 style="margin-top:24px">Limite por categoria</h2>
+  <p class="note">Defina quanto querem gastar por mês em cada categoria. A barra fica rosa quando passar do limite.</p>
+  <form id="fLim">
+    <label>Categoria<select id="limCat"></select></label>
+    <label>Limite mensal (R$)<input id="limVal" inputmode="decimal" placeholder="0 para remover"></label>
+    <div class="full row"><button class="p">Salvar limite</button></div>
+  </form>
+</section>
+
+<section id="t-cfg" hidden>
+  <div class="cfgbox">
+    <h3>Quem está usando este celular</h3>
+    <label class="note">Seu nome (aparece nos lançamentos que você fizer)<input id="quem" placeholder="Ex.: Tatiane"></label>
+    <p class="note" id="contaTxt"></p>
+    <div class="row"><button class="s" id="sair">Sair da conta</button></div>
+  </div>
+  <div class="cfgbox">
+    <h3>Leitura automática de notificações</h3>
+    <p class="note">Para o botão "Lançar com o Claude" funcionar, cole aqui a chave da Anthropic (começa com <b>sk-ant-</b>). Ela fica guardada na conta de vocês e vale para os dois celulares.</p>
+    <p class="note" id="chaveTxt">Nenhuma chave cadastrada.</p>
+    <label class="note">Chave<input id="chave" type="password" autocomplete="off" placeholder="sk-ant-..."></label>
+    <div class="row"><button class="p" id="chaveSalvar">Salvar chave</button><button class="s" id="chaveApagar">Remover chave</button></div>
+  </div>
+  <div class="cfgbox">
+    <h3>Instalar no iPhone</h3>
+    <ol class="note">
+      <li>Abra este site no <b>Safari</b>.</li>
+      <li>Toque no botão de compartilhar (quadrado com seta para cima).</li>
+      <li>Escolha <b>Adicionar à Tela de Início</b> e toque em <b>Adicionar</b>.</li>
+    </ol>
+  </div>
+  <div class="cfgbox">
+    <h3>Cópia de segurança</h3>
+    <p class="note">Baixe uma cópia de todos os dados, ou traga dados de um arquivo de cópia. Importar não apaga nada: só acrescenta ou atualiza.</p>
+    <div class="row"><button class="s" id="exportar">Baixar cópia</button><label class="s" style="display:inline-grid;place-items:center;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);cursor:pointer;font-weight:600">Importar arquivo<input type="file" id="importar" accept=".json,application/json" hidden></label></div>
+    <p class="note" id="bkMsg" role="status"></p>
+  </div>
+</section>
+</div>
+</div>
+
+<script src="vendor/firebase-app-compat.js"></script>
+<script src="vendor/firebase-auth-compat.js"></script>
+<script src="vendor/firebase-firestore-compat.js"></script>
+<script src="firebase-config.js"></script>
+<script src="app.js"></script>
+<script>if("serviceWorker"in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));</script>
+</body>
+</html>
