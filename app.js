@@ -92,11 +92,12 @@ $("next").addEventListener("click",()=>{mes=addM(mes,1);lancs=[];pagos={};render
 const need=()=>{if(!db){st("Sem conexão com o banco de dados ainda.");return false}return true};
 const err=e=>st(e?.code==="permission-denied"?"Este e-mail não tem permissão para salvar. Fale com a Tatiane.":"Não salvou: "+(e?.message||e));
 
-async function addLanc(o){
+function montaLanc(o){
   const d=o.data||today();
   if(o.tipo!=="entrada"){const c=regra(o.desc)||regra(o.raw);if(c)o.cat=c}
-  await db.collection("lanc").add({desc:o.desc,valor:o.valor,tipo:o.tipo,data:d,mes:ym(d),meio:o.meio||"Cartão de crédito",cat:o.cat||"Outros",quem:ls.get("quem")||"",origem:o.origem||"manual",criado:Date.now()});
+  return {desc:o.desc,valor:o.valor,tipo:o.tipo,data:d,mes:ym(d),meio:o.meio||"Cartão de crédito",cat:o.cat||"Outros",quem:o.quem??(ls.get("quem")||""),origem:o.origem||"manual",criado:Date.now()};
 }
+async function addLanc(o){await db.collection("lanc").add(montaLanc(o))}
 
 $("fLanc").addEventListener("submit",async e=>{e.preventDefault();if(!need())return;
   const v=num($("lVal").value);if(!(v>0))return st("Valor inválido.");
@@ -186,6 +187,38 @@ $("chaveSalvar").addEventListener("click",async()=>{if(!need())return;
 $("chaveApagar").addEventListener("click",async()=>{if(!need())return;
   try{await db.doc("privado/ia").delete();st("Chave removida.")}catch(x){err(x)}});
 
+/* ---------- Compras que chegam pelo Atalhos do iPhone (Apple Pay) ---------- */
+// O atalho grava {texto, quem, token} na coleção "fila". Quem abrir o app primeiro transforma em lançamento.
+let iaPronto=false,filaDocs=[],filaOcupada=false;
+function lerSemIA(txt){
+  const m=txt.match(/R\$\s*([\d.]+,\d{2}|[\d.,]+)/)||txt.match(/([\d.]+,\d{2})/);
+  const valor=m?num(m[1]):NaN;
+  const em=txt.match(/ em (.+?)(?: \(cart[aã]o|$)/i);
+  return {ok:valor>0,desc:(em?em[1]:"Compra Apple Pay").trim(),valor,tipo:"saida",meio:"Cartão de crédito",data:today(),cat:"Outros"};
+}
+async function processaFila(){
+  if(filaOcupada||!db||!iaPronto)return;filaOcupada=true;
+  try{
+    for(const f of filaDocs){
+      const x=f.data(),txt=String(x.texto||"").slice(0,2000);
+      let r=null;
+      if(chaveIA){try{r=await lerNotificacao(txt)}catch(e){console.error(e)}}
+      if(!r||!r.ok||!(+r.valor>0))r=lerSemIA(txt);
+      const ref=db.collection("fila").doc(f.id),dst=db.collection("lanc").doc("ap-"+f.id);
+      await db.runTransaction(async t=>{
+        const g=await t.get(ref);if(!g.exists)return;
+        if(r.ok&&+r.valor>0){
+          const cat=(r.tipo==="entrada"?FONTES:CATS).includes(r.cat)?r.cat:"Outros",data=/^\d{4}-\d\d-\d\d$/.test(r.data)?r.data:today();
+          t.set(dst,montaLanc({desc:String(r.desc||"Compra").slice(0,80),valor:Math.round(+r.valor*100)/100,tipo:r.tipo==="entrada"?"entrada":"saida",data,meio:r.meio,cat,raw:txt,origem:"apple pay",quem:String(x.quem||"")}));
+        }
+        t.delete(ref);
+      });
+      if(r.ok)st("Compra do Apple Pay lançada: "+brl(r.valor)+" · "+String(r.desc||"").slice(0,30));
+    }
+  }catch(e){console.error(e)}
+  finally{filaOcupada=false}
+}
+
 /* ---------- Cópia de segurança ---------- */
 const COLS=["lanc","fixos","parcelados","pagos","entfixas","config"];
 $("exportar").addEventListener("click",async()=>{if(!need())return;
@@ -230,7 +263,7 @@ const realSubMes=subMes;
 auth.onAuthStateChanged(u=>{
   unsubs.forEach(f=>f());unsubs=[];unsubL?.();unsubP?.();unsubL=unsubP=null;
   $("login").hidden=!!u;$("app").hidden=!u;
-  if(!u){db=null;fixos=[];parcs=[];lancs=[];pagos={};efs=[];lim={};chaveIA="";return}
+  if(!u){db=null;iaPronto=false;filaDocs=[];fixos=[];parcs=[];lancs=[];pagos={};efs=[];lim={};chaveIA="";return}
   db=fs;
   if(!ls.get("quem")){const n=/gustavo/i.test(u.email)?"Gustavo":/tati/i.test(u.email)?"Tatiane":"";if(n){ls.set("quem",n);$("quem").value=n}}
   $("contaTxt").textContent="Conectado como "+u.email;
@@ -242,7 +275,8 @@ auth.onAuthStateChanged(u=>{
     db.collection("entfixas").onSnapshot(s=>{efs=s.docs.map(d=>({id:d.id,...d.data()}));render()},()=>{}),
     db.doc("config/limites").onSnapshot(s=>{lim=s.exists?{...s.data()}:{};render()},()=>{}),
     db.collection("parcelados").onSnapshot(s=>{parcs=s.docs.map(d=>({id:d.id,...d.data()}));render()},()=>{}),
-    db.doc("privado/ia").onSnapshot(s=>{chaveIA=s.exists?String(s.data().chave||""):"";$("chaveTxt").textContent=chaveIA?"Chave cadastrada (termina em …"+chaveIA.slice(-4)+").":"Nenhuma chave cadastrada."},()=>{})
+    db.collection("fila").onSnapshot(s=>{filaDocs=s.docs;processaFila()},()=>{}),
+    db.doc("privado/ia").onSnapshot(s=>{chaveIA=s.exists?String(s.data().chave||""):"";iaPronto=true;processaFila();$("chaveTxt").textContent=chaveIA?"Chave cadastrada (termina em …"+chaveIA.slice(-4)+").":"Nenhuma chave cadastrada."},()=>{})
   );
   realSubMes();
   const q=new URLSearchParams(location.search).get("notif");
