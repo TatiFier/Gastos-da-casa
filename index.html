@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Gastos da casa</title>
 <meta name="description" content="Controle de gastos mensais do casal: fixos, parcelas, compras, Pix e entradas.">
-<meta name="theme-color" content="#00a86b">
+<meta name="theme-color" content="#7b2cbf">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Gastos">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icons/icon-192.png">
-<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" href="icons/cartao-192.png">
+<link rel="apple-touch-icon" href="icons/cartao-apple.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
@@ -21,7 +21,7 @@
 
 <div id="login" hidden>
   <form class="box" id="fLogin">
-    <h1>Gastos da casa</h1>
+    <img class="logo" src="icons/desenho.svg" alt="" width="92" height="80"><h1>Gastos da casa</h1>
     <p class="note" id="loginTxt">Entre com seu e-mail e senha.</p>
     <label>E-mail<input id="lgEmail" type="email" autocomplete="username" required></label>
     <label>Senha<input id="lgSenha" type="password" autocomplete="current-password" minlength="6" required></label>
@@ -34,8 +34,9 @@
 
 <div id="app" hidden>
 <header><div class="wrap">
-  <div class="sub">Gastos da casa</div>
+  <div class="marca"><img src="icons/desenho.svg" alt="" width="46" height="40"><span>Gastos da casa</span></div>
   <div class="mes"><button id="prev" aria-label="Mês anterior">‹</button><b id="mesNome"></b><button id="next" aria-label="Próximo mês">›</button></div>
+  <button id="hoje" class="hoje" hidden></button>
   <div class="big" id="saldo">R$ 0,00</div>
   <div class="sub" id="saldoTxt">saldo do mês (entradas menos saídas)</div>
 </div></header>
@@ -47,6 +48,15 @@
   <div><small>Entradas</small><strong id="kEnt" class="in">–</strong></div>
 </div>
 <div id="status" role="status">Conectando…</div>
+
+<div class="pizza" id="pizzaBox">
+  <h2>Para onde está indo</h2>
+  <div class="pizzaCorpo">
+    <svg id="pizza" viewBox="-100 -100 200 200" role="img" aria-label="Gráfico de pizza dos gastos do mês por categoria. As porcentagens estão na lista ao lado."></svg>
+    <ul class="fatias" id="fatias"></ul>
+  </div>
+  <p class="empty" id="pizzaVazia" hidden>Sem gastos neste mês ainda.</p>
+</div>
 
 <div class="colar">
   <h2>Colar notificação do banco</h2>
@@ -133,7 +143,7 @@
   <p class="note">Toque numa categoria para ver as compras dela. Mostra o mês escolhido no topo.</p>
   <div class="cats" id="catBox"></div>
   <h2 style="margin-top:24px">Limite por categoria</h2>
-  <p class="note">Defina quanto querem gastar por mês em cada categoria. A barra fica rosa quando passar do limite.</p>
+  <p class="note">Defina quanto querem gastar por mês em cada categoria. A barra fica vermelha quando passar do limite.</p>
   <form id="fLim">
     <label>Categoria<select id="limCat"></select></label>
     <label>Limite mensal (R$)<input id="limVal" inputmode="decimal" placeholder="0 para remover"></label>
