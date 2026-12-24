@@ -94,8 +94,9 @@ function render(){
   const F=[...fixos].sort((a,b)=>(a.dia||0)-(b.dia||0));
   $("fixList").innerHTML=F.length?F.map(f=>{const pg=!!pagos[f.id];return `<li class="${pg?"pago":""}"><input type="checkbox" class="chk" data-pago="${esc(f.id)}" ${pg?"checked":""} aria-label="Pago"><div class="t">${esc(f.nome)}<small>vence dia ${esc(f.dia)} · ${esc(f.cat)}</small></div><span class="v">${brl(f.valor)}</span><button class="x" data-del="fixos/${esc(f.id)}" aria-label="Apagar">×</button></li>`}).join(""):`<li class="empty">Cadastre aluguel, escola, carro e outros gastos que se repetem todo mês.</li>`;
 
-  const P=[...parcs].sort((a,b)=>parcInfo(b)-parcInfo(a)||a.nome.localeCompare(b.nome));
-  $("parList").innerHTML=P.length?P.map(p=>{const n=parcInfo(p),k=diffM(p.inicio,mes),fim=addM(p.inicio,p.qtd-1);const s=n?`parcela ${n} de ${p.qtd}`:k<0?`começa em ${nomeMes(p.inicio)}`:"quitado";const done=Math.max(0,Math.min(p.qtd,k+1));return `<li class="${n?"":"pago"}"><div class="t">${esc(p.nome)}<small>${esc(s)} · termina em ${esc(nomeMes(fim))} · falta ${brl((p.qtd-done)*p.valor)}</small><div class="bar"><i style="width:${(done/p.qtd*100).toFixed(0)}%"></i></div></div><span class="v">${brl(p.valor)}</span><button class="x" data-del="parcelados/${esc(p.id)}" aria-label="Apagar">×</button></li>`}).join(""):`<li class="empty">Nenhuma compra parcelada cadastrada.</li>`;
+  // Só as compras com parcela no mês aberto; quitadas e futuras ficam guardadas e aparecem nos meses delas.
+  const P=[...parMes].sort((a,b)=>parcInfo(b)-parcInfo(a)||a.nome.localeCompare(b.nome));
+  $("parList").innerHTML=P.length?P.map(p=>{const n=parcInfo(p),fim=addM(p.inicio,p.qtd-1);return `<li><div class="t">${esc(p.nome)}<small>parcela ${n} de ${p.qtd} · termina em ${esc(nomeMes(fim))} · falta ${brl((p.qtd-n)*p.valor)}</small><div class="bar"><i style="width:${(n/p.qtd*100).toFixed(0)}%"></i></div></div><span class="v">${brl(p.valor)}</span><button class="x" data-del="parcelados/${esc(p.id)}" aria-label="Apagar">×</button></li>`}).join(""):`<li class="empty">Nenhuma parcela neste mês.</li>`;
 
   const gasto=tFix+tPar+tSai,mx2=Math.max(tEnt,gasto,1);
   $("cmpTit").textContent="Entradas x gastos em "+nomeMes(mes);
@@ -159,7 +160,7 @@ $("fFix").addEventListener("submit",async e=>{e.preventDefault();if(!need())retu
 
 $("fPar").addEventListener("submit",async e=>{e.preventDefault();if(!need())return;
   const v=num($("pVal").value);if(!(v>0))return st("Valor inválido.");
-  try{await db.collection("parcelados").add({nome:$("pNome").value.trim(),valor:v,qtd:+$("pQtd").value,inicio:$("pIni").value,cat:$("pCat").value});e.target.reset();$("pIni").value=mes;st("Parcelado salvo.")}catch(x){err(x)}});
+  try{await db.collection("parcelados").add({nome:$("pNome").value.trim(),valor:v,qtd:+$("pQtd").value,inicio:$("pIni").value,cat:$("pCat").value});const ini=$("pIni").value,q=+$("pQtd").value,k=diffM(ini,mes);e.target.reset();$("pIni").value=mes;st(k>=0&&k<q?"Parcelado salvo.":`Parcelado salvo. Ele aparece de ${nomeMes(ini)} a ${nomeMes(addM(ini,q-1))}.`)}catch(x){err(x)}});
 
 document.addEventListener("click",async e=>{
   const d=e.target.closest("[data-del]");if(!d||!need())return;
