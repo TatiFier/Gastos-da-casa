@@ -1,7 +1,11 @@
 {
-const CATS=["Moradia","Escola","Carro","Mercado","iFood","Alimentação","Saúde","Lazer","Compras","Contas","Transporte","Agência (clientes)","Outros"];
-const REGRAS=[[/IFD\*|ifood/i,"iFood"],[/savegnago|examine|enxuto|covabra|a[cç]ougue da fam[ií]lia|horticenter/i,"Mercado"]];
+const CATS=["Moradia","Escola","Carro","Mercado","iFood","Alimentação","Farmácia","Saúde","Lazer","Compras","Contas","Transporte","Agência (clientes)","Outros"];
+const REGRAS=[[/IFD\*|ifood/i,"iFood"],[/savegnago|examine|enxuto|covabra|a[cç]ougue da fam[ií]lia|horticenter/i,"Mercado"],[/farm[aá]cia|farmazul|drogaria|drogasil|droga ?raia/i,"Farmácia"]];
+// Cada categoria tem um desenho e uma cor preferida no gráfico (1 a 8, em style.css).
+const DESENHO={"Moradia":["🏠",1],"Escola":["🎒",4],"Carro":["🚗",3],"Mercado":["🛒",7],"iFood":["🍔",6],"Alimentação":["🍽️",8],"Farmácia":["💊",5],"Saúde":["🩺",6],"Lazer":["🎉",4],"Compras":["🛍️",2],"Contas":["🧾",8],"Transporte":["🚌",3],"Agência (clientes)":["✈️",5],"Outros":["📦",7]};
 const regra=t=>{for(const[re,c]of REGRAS)if(re.test(t||""))return c;return null};
+// Compras de farmácia antigas estavam em "Saúde": aparecem em "Farmácia" sem alterar o que foi salvo.
+const arrumaCat=(x,t)=>{if(x.cat==="Saúde"&&x.tipo!=="entrada"&&regra(t)==="Farmácia")x.cat="Farmácia";return x};
 const FONTES=["Salário","Comissão agência","Pix recebido","Reembolso","Outros"];
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -33,8 +37,46 @@ document.querySelectorAll("nav button").forEach(b=>b.addEventListener("click",()
 
 function parcInfo(p){const k=diffM(p.inicio,mes);return k>=0&&k<p.qtd?k+1:0}
 
+// Divide o gasto do mês em fatias. Até 8 categorias aparecem todas; acima disso, as menores
+// dividem a fatia cinza "Demais" no desenho, mas a lista mostra todas.
+function fatiasDoMes(tot){
+  const arr=Object.entries(tot).filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1]);
+  const soma=arr.reduce((a,[,v])=>a+v,0),vis=arr.length>8?arr.slice(0,7):arr,resto=arr.slice(vis.length);
+  const usadas=new Set();
+  const fs=vis.map(([c,v])=>{let k=DESENHO[c]?.[1]||1;while(usadas.has(k))k=k%8+1;usadas.add(k);return{nome:c,valor:v,cor:k,des:DESENHO[c]?.[0]||"📦",cat:c}});
+  if(resto.length)fs.push({nome:"Demais",valor:resto.reduce((a,[,v])=>a+v,0),cor:0,des:"➕",cat:""});
+  const lista=[...fs.filter(f=>f.cor),...resto.map(([c,v])=>({nome:c,valor:v,cor:0,des:DESENHO[c]?.[0]||"📦",cat:c}))];
+  const comFrac=l=>l.map(f=>({...f,frac:f.valor/soma}));
+  return{fs:comFrac(fs),lista:comFrac(lista)};
+}
+const pct=x=>x<.01?"<1%":Math.round(x*100)+"%";
+function desenhaPizza(tot){
+  const{fs,lista}=fatiasDoMes(tot),pt=(a,r)=>(Math.sin(a)*r).toFixed(2)+" "+(-Math.cos(a)*r).toFixed(2);
+  let a=0,formas="",textos="";
+  for(const f of fs){
+    const b=a+f.frac*2*Math.PI,m=(a+b)/2,x=Math.sin(m)*66,y=-Math.cos(m)*66;
+    const attr=`class="f" data-cat="${esc(f.cat)}" style="fill:var(--s${f.cor})"`,dica=`<title>${esc(f.nome)}: ${pct(f.frac)} (${brl(f.valor)})</title>`;
+    formas+=fs.length===1?`<circle r="98" ${attr}>${dica}</circle>`:`<path d="M0 0L${pt(a,98)}A98 98 0 ${b-a>Math.PI?1:0} 1 ${pt(b,98)}Z" ${attr}>${dica}</path>`;
+    if(f.frac>=.07)textos+=`<text class="e" x="${x.toFixed(1)}" y="${(y-1).toFixed(1)}">${f.des}</text><text x="${x.toFixed(1)}" y="${(y+13).toFixed(1)}" style="fill:var(--t${f.cor})">${pct(f.frac)}</text>`;
+    a=b;
+  }
+  $("pizza").innerHTML=formas+textos;
+  $("fatias").innerHTML=lista.map(f=>`<li><button type="button" data-cat="${esc(f.cat)}"><i class="cor" style="background:var(--s${f.cor})"></i><span class="n">${f.des} ${esc(f.nome)}</span><span class="r">${brl(f.valor)}</span><b>${pct(f.frac)}</b></button></li>`).join("");
+  document.querySelector(".pizzaCorpo").hidden=!fs.length;$("pizzaVazia").hidden=!!fs.length;
+}
+// Tocar numa fatia ou na lista abre a aba "Por categoria" com as compras dela.
+$("pizzaBox").addEventListener("click",e=>{
+  const b=e.target.closest("[data-cat]");if(!b)return;
+  const c=b.dataset.cat;if(c)openCats.add(c);
+  document.querySelector('nav button[data-tab="cat"]').click();render();
+  const alvo=c&&[...document.querySelectorAll("#catBox details")].find(d=>d.dataset.cat===c);
+  (alvo||$("t-cat")).scrollIntoView({behavior:"smooth",block:"start"});
+});
+
 function render(){
   $("mesNome").textContent=nomeMes(mes);
+  const atual=ym(today());
+  $("hoje").hidden=mes===atual;$("hoje").textContent="↩ Voltar para "+nomeMes(atual);
   const fixAtivos=fixos;
   const tFix=fixAtivos.reduce((a,f)=>a+(+f.valor||0),0);
   const parMes=parcs.filter(parcInfo);
@@ -52,8 +94,9 @@ function render(){
   const F=[...fixos].sort((a,b)=>(a.dia||0)-(b.dia||0));
   $("fixList").innerHTML=F.length?F.map(f=>{const pg=!!pagos[f.id];return `<li class="${pg?"pago":""}"><input type="checkbox" class="chk" data-pago="${esc(f.id)}" ${pg?"checked":""} aria-label="Pago"><div class="t">${esc(f.nome)}<small>vence dia ${esc(f.dia)} · ${esc(f.cat)}</small></div><span class="v">${brl(f.valor)}</span><button class="x" data-del="fixos/${esc(f.id)}" aria-label="Apagar">×</button></li>`}).join(""):`<li class="empty">Cadastre aluguel, escola, carro e outros gastos que se repetem todo mês.</li>`;
 
-  const P=[...parcs].sort((a,b)=>parcInfo(b)-parcInfo(a)||a.nome.localeCompare(b.nome));
-  $("parList").innerHTML=P.length?P.map(p=>{const n=parcInfo(p),k=diffM(p.inicio,mes),fim=addM(p.inicio,p.qtd-1);const s=n?`parcela ${n} de ${p.qtd}`:k<0?`começa em ${nomeMes(p.inicio)}`:"quitado";const done=Math.max(0,Math.min(p.qtd,k+1));return `<li class="${n?"":"pago"}"><div class="t">${esc(p.nome)}<small>${esc(s)} · termina em ${esc(nomeMes(fim))} · falta ${brl((p.qtd-done)*p.valor)}</small><div class="bar"><i style="width:${(done/p.qtd*100).toFixed(0)}%"></i></div></div><span class="v">${brl(p.valor)}</span><button class="x" data-del="parcelados/${esc(p.id)}" aria-label="Apagar">×</button></li>`}).join(""):`<li class="empty">Nenhuma compra parcelada cadastrada.</li>`;
+  // Só as compras com parcela no mês aberto; quitadas e futuras ficam guardadas e aparecem nos meses delas.
+  const P=[...parMes].sort((a,b)=>parcInfo(b)-parcInfo(a)||a.nome.localeCompare(b.nome));
+  $("parList").innerHTML=P.length?P.map(p=>{const n=parcInfo(p),fim=addM(p.inicio,p.qtd-1);return `<li><div class="t">${esc(p.nome)}<small>parcela ${n} de ${p.qtd} · termina em ${esc(nomeMes(fim))} · falta ${brl((p.qtd-n)*p.valor)}</small><div class="bar"><i style="width:${(n/p.qtd*100).toFixed(0)}%"></i></div></div><span class="v">${brl(p.valor)}</span><button class="x" data-del="parcelados/${esc(p.id)}" aria-label="Apagar">×</button></li>`}).join(""):`<li class="empty">Nenhuma parcela neste mês.</li>`;
 
   const gasto=tFix+tPar+tSai,mx2=Math.max(tEnt,gasto,1);
   $("cmpTit").textContent="Entradas x gastos em "+nomeMes(mes);
@@ -73,6 +116,7 @@ function render(){
   fixos.forEach(f=>put(f.cat,f.valor,f.nome+" (fixo)"));
   parMes.forEach(p=>put(p.cat,p.valor,p.nome+" (parcela "+parcInfo(p)+"/"+p.qtd+")"));
   sai.forEach(l=>put(l.cat,l.valor,(l.data||"").slice(8,10)+"/"+(l.data||"").slice(5,7)+" "+l.desc));
+  desenhaPizza(tot);
   Object.keys(lim).forEach(c=>{if(lim[c]>0&&!(c in tot))tot[c]=0});
   const arr=Object.entries(tot).sort((a,b)=>b[1]-a[1]),mx=Math.max(1,...arr.map(([c,v])=>Math.max(v,+lim[c]||0)));
   $("catBox").innerHTML=arr.length?arr.map(([c,v])=>{const L=+lim[c]||0,ov=L&&v>L;const w=L?Math.min(100,v/L*100):v/mx*100;const it=(itens[c]||[]).sort((a,b)=>b[1]-a[1]);return `<details${openCats.has(c)?" open":""} data-cat="${esc(c)}"><summary><div class="lab"><span>${esc(c)} <span class="note">(${it.length})</span></span><b>${brl(v)}${L?` <span class="note">de ${brl(L)}</span>`:""}</b></div><div class="bar"><i class="${ov?"over":""}" style="width:${w.toFixed(1)}%"></i></div>${ov?`<p class="note">Passou ${brl(v-L)} do limite.</p>`:""}</summary><ul class="list">${it.map(([t,x])=>`<li><div class="t">${esc(t)}</div><span class="v">${brl(x)}</span></li>`).join("")}</ul></details>`}).join(""):`<p class="empty">Sem gastos neste mês. Use as setas no topo para ver outros meses.</p>`;
@@ -82,12 +126,13 @@ $("catBox").addEventListener("toggle",e=>{const d=e.target;if(d.dataset?.cat)d.o
 function subMes(){
   if(!db)return;
   unsubL?.();unsubP?.();
-  unsubL=db.collection("lanc").where("mes","==",mes).onSnapshot(s=>{lancs=s.docs.map(d=>({id:d.id,...d.data()}));render()},e=>st("Erro ao ler lançamentos: "+e.code));
+  unsubL=db.collection("lanc").where("mes","==",mes).onSnapshot(s=>{lancs=s.docs.map(d=>{const x={id:d.id,...d.data()};return arrumaCat(x,x.desc)});render()},e=>st("Erro ao ler lançamentos: "+e.code));
   unsubP=db.collection("pagos").where("mes","==",mes).onSnapshot(s=>{pagos={};s.docs.forEach(d=>{const x=d.data();if(x.pago)pagos[x.fixo]=true});render()},()=>{});
 }
 
 $("prev").addEventListener("click",()=>{mes=addM(mes,-1);lancs=[];pagos={};render();subMes()});
 $("next").addEventListener("click",()=>{mes=addM(mes,1);lancs=[];pagos={};render();subMes()});
+$("hoje").addEventListener("click",()=>{mes=ym(today());lancs=[];pagos={};render();subMes()});
 
 const need=()=>{if(!db){st("Sem conexão com o banco de dados ainda.");return false}return true};
 const err=e=>st(e?.code==="permission-denied"?"Este e-mail não tem permissão para salvar. Fale com a Tatiane.":"Não salvou: "+(e?.message||e));
@@ -115,7 +160,7 @@ $("fFix").addEventListener("submit",async e=>{e.preventDefault();if(!need())retu
 
 $("fPar").addEventListener("submit",async e=>{e.preventDefault();if(!need())return;
   const v=num($("pVal").value);if(!(v>0))return st("Valor inválido.");
-  try{await db.collection("parcelados").add({nome:$("pNome").value.trim(),valor:v,qtd:+$("pQtd").value,inicio:$("pIni").value,cat:$("pCat").value});e.target.reset();$("pIni").value=mes;st("Parcelado salvo.")}catch(x){err(x)}});
+  try{await db.collection("parcelados").add({nome:$("pNome").value.trim(),valor:v,qtd:+$("pQtd").value,inicio:$("pIni").value,cat:$("pCat").value});const ini=$("pIni").value,q=+$("pQtd").value,k=diffM(ini,mes);e.target.reset();$("pIni").value=mes;st(k>=0&&k<q?"Parcelado salvo.":`Parcelado salvo. Ele aparece de ${nomeMes(ini)} a ${nomeMes(addM(ini,q-1))}.`)}catch(x){err(x)}});
 
 document.addEventListener("click",async e=>{
   const d=e.target.closest("[data-del]");if(!d||!need())return;
@@ -152,7 +197,7 @@ async function lerNotificacao(txt){
     system:`Você lê notificações de bancos e cartões brasileiros (Nubank, Itaú, Bradesco, Inter, C6, Santander, Caixa, InfinitePay, Mercado Pago etc.) e extrai UMA transação.
 Hoje é ${today()}. desc: nome curto do estabelecimento ou pessoa. valor: número positivo em reais. tipo: "saida" para compra, pagamento ou Pix/transferência enviada; "entrada" para dinheiro recebido. data: AAAA-MM-DD (hoje se não houver data).
 cat: para saída uma de ${JSON.stringify(CATS)}; para entrada uma de ${JSON.stringify(FONTES)}.
-Regras fixas: descrição com "IFD*" ou iFood é "iFood"; Savegnago, Examine, Enxuto, Covabra, Açougue da Família e Mercadão Horticenter são "Mercado".
+Regras fixas: descrição com "IFD*" ou iFood é "iFood"; Savegnago, Examine, Enxuto, Covabra, Açougue da Família e Mercadão Horticenter são "Mercado"; farmácias e drogarias são "Farmácia".
 Comissões de agência de turismo ou valores recebidos na conta do Banco Inter da agência são "Comissão agência". Se o texto não for uma transação, ok=false.`,
     messages:[{role:"user",content:`Notificação:\n"""${txt.slice(0,2000)}"""`}]
   });
@@ -207,7 +252,7 @@ Hoje é ${today()}. desc: nome curto do estabelecimento ou pessoa. valor: númer
 data: AAAA-MM-DD; se a imagem não mostrar o ano, use a data mais recente que não seja no futuro. meio: o meio de pagamento (fatura de cartão = "Cartão de crédito").
 Compra parcelada (ex.: "03/10", "parc 3 de 10"): valor = valor de UMA parcela, parcela_atual = 3, parcelas_total = 10. Sem parcelas: parcela_atual = 0 e parcelas_total = 0.
 cat: para saída uma de ${JSON.stringify(CATS)}; para entrada uma de ${JSON.stringify(FONTES)}.
-Regras fixas: "IFD*" ou iFood é "iFood"; Savegnago, Examine, Enxuto, Covabra, Açougue da Família e Mercadão Horticenter são "Mercado". Comissões de agência de turismo são "Comissão agência".
+Regras fixas: "IFD*" ou iFood é "iFood"; Savegnago, Examine, Enxuto, Covabra, Açougue da Família e Mercadão Horticenter são "Mercado"; farmácias e drogarias são "Farmácia". Comissões de agência de turismo são "Comissão agência".
 Ignore totais, limites, saldos, pagamentos da própria fatura e anúncios. Se não houver transações, devolva itens vazio.`,
     messages:[{role:"user",content}]});
   if(msg.stop_reason==="refusal")return [];
@@ -334,7 +379,7 @@ auth.onAuthStateChanged(u=>{
     db.collection("fixos").onSnapshot({includeMetadataChanges:true},s=>{fixos=s.docs.map(d=>({id:d.id,...d.data()}));if(!s.metadata.fromCache){clearTimeout(timer);st("Sincronizado nos dois celulares.")}else if(!navigator.onLine){clearTimeout(timer);st("Sem internet: mostrando os últimos dados salvos.")}render()},negado),
     db.collection("entfixas").onSnapshot(s=>{efs=s.docs.map(d=>({id:d.id,...d.data()}));render()},()=>{}),
     db.doc("config/limites").onSnapshot(s=>{lim=s.exists?{...s.data()}:{};render()},()=>{}),
-    db.collection("parcelados").onSnapshot(s=>{parcs=s.docs.map(d=>({id:d.id,...d.data()}));render()},()=>{}),
+    db.collection("parcelados").onSnapshot(s=>{parcs=s.docs.map(d=>{const x={id:d.id,...d.data()};return arrumaCat(x,x.nome)});render()},()=>{}),
     db.collection("fila").onSnapshot(s=>{filaDocs=s.docs;processaFila()},()=>{}),
     db.doc("privado/ia").onSnapshot(s=>{chaveIA=s.exists?String(s.data().chave||""):"";iaPronto=true;processaFila();$("chaveTxt").textContent=chaveIA?"Chave cadastrada (termina em …"+chaveIA.slice(-4)+").":"Nenhuma chave cadastrada."},()=>{})
   );
